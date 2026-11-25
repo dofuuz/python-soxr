@@ -176,17 +176,13 @@ class ResampleStream:
             New output sample-rate.
         slew_len : int, optional
             Length of smooth transition in output samples. (default: 0)
-            If slew_len > 0, the transition will be done smoothly over the given length.
-            If slew_len == 0, the transition will be done immediately.
+            If slew_len > 0, the ratio changes smoothly from the current one over the given length.
+            If slew_len == 0, the ratio changes immediately, cancelling any transition in progress.
 
         Notes
         -----
         The ratio (in_rate / out_rate) should not exceed the one given at constructor.
         Otherwise, output will be aliased.
-
-        libsoxr limitations:
-        `slew_len` is ignored if it's called before the first `resample_chunk()`.
-        Immediate change (slew_len == 0) while slewing does not cancel the slew.
         """
         self._csoxr.set_io_ratio(in_rate, out_rate, slew_len)
 

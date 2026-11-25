@@ -73,6 +73,7 @@ static size_t calc_div_len(double io_ratio) {
 class CSoxr {
     soxr_t _soxr = nullptr;
     double _io_ratio;           // current in_rate/out_rate
+    bool _started = false;      // soxr_process() or set_io_ratio() called since creation/clear()
     std::vector<uint8_t> _y_buf;    // output buffer, reused across process() calls
 
     // grow output buffer to hold req_len frames
@@ -136,6 +137,8 @@ public:
         const size_t frame_bytes = sizeof(T) * channels;
         const size_t ilen = x.shape(0);
         size_t out_pos = 0;
+
+        if (ilen > 0 || last) _started = true;  // soxr_process() will be called
 
         soxr_error_t err = NULL;
         {
@@ -210,6 +213,7 @@ public:
         soxr_error_t err = soxr_clear(_soxr);
         if (err != NULL) throw std::runtime_error(err);
         _ended = false;
+        _started = false;
         _io_ratio = _in_rate / _out_rate;   // soxr_clear() resets I/O ratio
     }
 
@@ -218,9 +222,22 @@ public:
         if (slew_len < 0 || INT_MAX < slew_len)   // libsoxr handles it as int
             throw std::invalid_argument("slew_len out of range");
 
-        soxr_error_t err = soxr_set_io_ratio(_soxr, io_ratio, slew_len);
+        soxr_error_t err = NULL;
+
+        // libsoxr drops a slewed change before the first soxr_process() (or after clear()),
+        // as it has no current ratio yet. Set the ratio given at constructor first, so the slew starts from it.
+        if (slew_len > 0 && !_started)
+            err = soxr_set_io_ratio(_soxr, _in_rate / _out_rate, 0);
+
+        if (!err) err = soxr_set_io_ratio(_soxr, io_ratio, slew_len);
+
+        // libsoxr 0.1.3 keeps the slew in progress on immediate change.
+        // Request a slew to the same ratio, which libsoxr drops as "no change", cancelling the slew.
+        if (!err && slew_len == 0) err = soxr_set_io_ratio(_soxr, io_ratio, 1);
+
         if (err != NULL) throw std::runtime_error(err);
         _io_ratio = io_ratio;
+        _started = true;
     }
 };
 
