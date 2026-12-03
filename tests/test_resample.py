@@ -243,6 +243,48 @@ def test_vr_sine(in_rate, out_rate, dtype):
     assert np.allclose(y2, y_pred[-len(y2):], atol=0.05 * scale)
 
 
+@pytest.mark.parametrize('old_ratio,new_ratio', [(1.25, 1.75), (1.75, 1.25)])
+def test_vr_slew(old_ratio, new_ratio):
+    # Quadrature channels let us measure local frequency without FFT binning.
+    frequency = 1 / 64  # Cycles per input sample
+    phase = 2 * np.pi * frequency * np.arange(32768)
+    tone = np.column_stack((np.cos(phase), np.sin(phase)))
+    slew_len = 4096  # Output samples
+
+    def transition(length):
+        rs = soxr.ResampleStream(2, 1, 2, dtype=np.float64, vr=True)
+        rs.set_io_ratio(old_ratio, 1)
+        rs.resample_chunk(tone[:8192])
+        rs.set_io_ratio(new_ratio, 1, slew_len=length)
+        body = rs.resample_chunk(tone[8192:])
+        tail = rs.resample_chunk(tone[:0], last=True)
+        return np.concatenate((body, tail))
+
+    def measured_ratio(output, start, stop):
+        segment = output[start:stop]
+        assert len(segment) == stop - start
+        z = segment[:, 0] + 1j * segment[:, 1]
+        return np.mean(np.angle(z[1:] * z[:-1].conj())) / (2 * np.pi * frequency)
+
+    ramp = transition(slew_len)
+    step = transition(0)
+    # Index from the first output after the change. Use broad interior
+    # windows away from the boundary to allow for filter buffering.
+    first = measured_ratio(ramp, slew_len // 8, slew_len // 4)
+    last = measured_ratio(ramp, 3 * slew_len // 4, 7 * slew_len // 8)
+    lo, hi = sorted((old_ratio, new_ratio))
+    assert lo < first < hi
+    assert lo < last < hi
+    assert (last - first) / (new_ratio - old_ratio) > 0.25
+
+    assert measured_ratio(step, slew_len // 8, slew_len // 4) == pytest.approx(
+        new_ratio, abs=0.01
+    )
+    assert measured_ratio(ramp, 5 * slew_len // 4, 3 * slew_len // 2) == pytest.approx(
+        new_ratio, abs=0.01
+    )
+
+
 @pytest.mark.parametrize('chunk_size', [1, 17, 509])
 def test_vr_chunk_match(chunk_size):
     # VR output should not depend on chunk size (incl. ratio change on the way)
