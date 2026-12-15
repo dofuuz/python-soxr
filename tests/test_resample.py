@@ -243,7 +243,7 @@ def test_vr_sine(in_rate, out_rate, dtype):
     assert np.allclose(y2, y_pred[-len(y2):], atol=0.05 * scale)
 
 
-@pytest.mark.parametrize('old_ratio,new_ratio', [(1.25, 1.75), (1.75, 1.25)])
+@pytest.mark.parametrize('old_ratio,new_ratio', [(0.7, 1.6), (2.4, 0.8)])
 def test_vr_slew(old_ratio, new_ratio):
     # Quadrature channels let us measure local frequency without FFT binning.
     frequency = 1 / 64  # Cycles per input sample
@@ -251,36 +251,31 @@ def test_vr_slew(old_ratio, new_ratio):
     tone = np.column_stack((np.cos(phase), np.sin(phase)))
     slew_len = 4096  # Output samples
 
-    def transition(length):
-        rs = soxr.ResampleStream(2, 1, 2, dtype=np.float64, vr=True)
-        rs.set_io_ratio(old_ratio, 1)
-        rs.resample_chunk(tone[:8192])
-        rs.set_io_ratio(new_ratio, 1, slew_len=length)
-        body = rs.resample_chunk(tone[8192:])
-        tail = rs.resample_chunk(tone[:0], last=True)
-        return np.concatenate((body, tail))
+    rs = soxr.ResampleStream(4, 1, 2, dtype=np.float64, vr=True)
+    rs.set_io_ratio(old_ratio, 1)
+    rs.resample_chunk(tone[:8192])
+    rs.set_io_ratio(new_ratio, 1, slew_len=slew_len)
+    y = rs.resample_chunk(tone[8192:])
 
     def measured_ratio(output, start, stop):
+        # Estimate average I/O ratio (input samples per output sample) over [start, stop).
         segment = output[start:stop]
         assert len(segment) == stop - start
         z = segment[:, 0] + 1j * segment[:, 1]
+        # z[k] * conj(z[k-1]) has angle = phase step per output sample;
+        # dividing its mean by the input phase step (2*pi*frequency) yields the I/O ratio.
         return np.mean(np.angle(z[1:] * z[:-1].conj())) / (2 * np.pi * frequency)
 
-    ramp = transition(slew_len)
-    step = transition(0)
-    # Index from the first output after the change. Use broad interior
-    # windows away from the boundary to allow for filter buffering.
-    first = measured_ratio(ramp, slew_len // 8, slew_len // 4)
-    last = measured_ratio(ramp, 3 * slew_len // 4, 7 * slew_len // 8)
-    lo, hi = sorted((old_ratio, new_ratio))
-    assert lo < first < hi
-    assert lo < last < hi
-    assert (last - first) / (new_ratio - old_ratio) > 0.25
+    # Check linear ramp at interior windows away from boundaries, then settled ratio
+    for start, stop in [
+        (slew_len // 8, slew_len // 4),
+        (3 * slew_len // 8, 5 * slew_len // 8),
+        (3 * slew_len // 4, 7 * slew_len // 8),
+    ]:
+        expected = old_ratio + (new_ratio - old_ratio) * ((start + stop) / 2) / slew_len
+        assert measured_ratio(y, start, stop) == pytest.approx(expected, abs=0.01)
 
-    assert measured_ratio(step, slew_len // 8, slew_len // 4) == pytest.approx(
-        new_ratio, abs=0.01
-    )
-    assert measured_ratio(ramp, 5 * slew_len // 4, 3 * slew_len // 2) == pytest.approx(
+    assert measured_ratio(y, 5 * slew_len // 4, 3 * slew_len // 2) == pytest.approx(
         new_ratio, abs=0.01
     )
 
