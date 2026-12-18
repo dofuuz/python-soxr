@@ -298,7 +298,9 @@ def test_vr_chunk_match(chunk_size):
     y_chunk = run(chunk_size)
 
     assert y_whole.shape == y_chunk.shape
-    assert np.all(y_whole == y_chunk)
+    # libsoxr's vr32 half_phase() quashes denormals per call (~5.4e-20), which can
+    # leave tiny (~1e-22) chunk-dependent residuals when the main IIR path cancels to ~0.
+    assert np.allclose(y_whole, y_chunk, rtol=0, atol=1e-18)
 
 
 @pytest.mark.parametrize('in_rate, out_rate, slew_len', [
