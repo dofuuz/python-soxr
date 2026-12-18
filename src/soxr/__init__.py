@@ -212,9 +212,15 @@ def resample(x: ArrayLike, in_rate: float, out_rate: float, quality='HQ') -> np.
     np.ndarray
         Resampled data.
         Output is `np.ndarray` with same ndim and dtype with input.
+        Equal sample rates return a copy without rounding or dithering.
     """
     if not isinstance(x, np.ndarray):
         x = np.asarray(x, dtype=np.float32)
+
+    if x.ndim not in (1, 2):
+        raise ValueError('Input must be 1-D or 2-D array')
+    if x.ndim == 2 and not 1 <= x.shape[1] <= _CH_LIMIT:
+        raise ValueError(_CH_EXEED_ERR_STR.format(x.shape[1]))
 
     try:
         if x.strides[0] == x.itemsize:  # split channel memory layout
@@ -226,17 +232,14 @@ def resample(x: ArrayLike, in_rate: float, out_rate: float, quality='HQ') -> np.
 
     q = _quality_to_enum(quality)
 
+    # Avoid dithering integer PCM or losing precision in the resampler at 1:1.
+    if in_rate == out_rate and 0 < in_rate < np.inf:
+        return np.array(x, copy=True)
+
     if x.ndim == 1:
         y = divide_proc(in_rate, out_rate, x[:, np.newaxis], q)
         return np.squeeze(y, axis=1)
-    elif x.ndim == 2:
-        num_channels = x.shape[1]
-        if num_channels < 1 or _CH_LIMIT < num_channels:
-            raise ValueError(_CH_EXEED_ERR_STR.format(num_channels))
-
-        return divide_proc(in_rate, out_rate, x, q)
-    else:
-        raise ValueError('Input must be 1-D or 2-D array')
+    return divide_proc(in_rate, out_rate, x, q)
 
 
 def _resample_oneshot(x: np.ndarray, in_rate: float, out_rate: float, quality='HQ') -> np.ndarray:

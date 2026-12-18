@@ -37,6 +37,35 @@ def test_dtype(dtype):
     assert x.dtype == y.dtype
 
 
+@pytest.mark.parametrize('dtype', [np.float32, np.float64, np.int16, np.int32])
+def test_equal_rate_copy(dtype):
+    # The default processing precision cannot represent all int32 and float64 samples.
+    x = np.arange(4096).reshape(-1, 2).astype(dtype)
+    if dtype == np.int32:
+        x += 2**25
+    if dtype == np.float64:
+        x += 1e-10
+
+    for samples in (x, x[:, 0], x[::2], np.asfortranarray(x)):
+        y = soxr.resample(samples, 16000, 16000)
+        assert y.dtype == samples.dtype
+        np.testing.assert_array_equal(y, samples)
+        assert not np.shares_memory(y, samples)
+
+
+def test_equal_rate_checks():
+    x = np.zeros(16)
+    for rate in (0, -1, np.inf):
+        with pytest.raises(ValueError):
+            soxr.resample(x, rate, rate)
+    with pytest.raises(ValueError):
+        soxr.resample(x, 16000, 16000, quality='invalid')
+    with pytest.raises(ValueError):
+        soxr.resample(np.zeros((16, 0)), 16000, 16000)
+    with pytest.raises(TypeError):
+        soxr.resample(x.astype(np.int8), 16000, 16000)
+
+
 @pytest.mark.parametrize('dtype', [np.complex64, np.complex128, np.int8, np.int64])
 def test_bad_dtype(dtype):
     # test invalid dtype
