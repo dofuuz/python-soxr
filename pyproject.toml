@@ -15,7 +15,7 @@ name = "soxr"
 dynamic = ["version"]
 description = "High quality, one-dimensional sample-rate conversion library"
 readme = "README.md"
-requires-python = ">=3.9"
+requires-python = ">=3.10"
 authors = [
     { name = "KEUM Myungchul" },
 ]

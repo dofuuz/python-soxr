@@ -32,7 +32,7 @@ option(USE_SYSTEM_LIBSOXR "Build using system libsoxr" OFF)
 # Stub generation is automatically disabled when CMAKE_CROSSCOMPILING is ON.
 option(PYSOXR_STUB_GEN "Generate type stub" ON)
 
-find_package(Python 3.9
+find_package(Python 3.10
     REQUIRED COMPONENTS Interpreter Development.Module
     OPTIONAL_COMPONENTS Development.SABIModule)
 
