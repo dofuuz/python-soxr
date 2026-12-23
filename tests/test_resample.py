@@ -27,6 +27,12 @@ def test_bad_sr(in_rate, out_rate):
         soxr.ResampleStream(in_rate, out_rate, 1)
 
 
+@pytest.mark.parametrize('x', [0.5, np.array(0.5, dtype=np.float32), np.zeros((2, 2, 2))])
+def test_bad_shape(x):
+    with pytest.raises(ValueError, match='Input must be 1-D or 2-D array'):
+        soxr.resample(x, 44100, 48000)
+
+
 @pytest.mark.parametrize('dtype', [np.float32, np.float64, np.int16, np.int32])
 def test_dtype(dtype):
     # test dtype i/o

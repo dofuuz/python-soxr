@@ -216,6 +216,9 @@ def resample(x: ArrayLike, in_rate: float, out_rate: float, quality='HQ') -> np.
     if not isinstance(x, np.ndarray):
         x = np.asarray(x, dtype=np.float32)
 
+    if x.ndim not in (1, 2):
+        raise ValueError('Input must be 1-D or 2-D array')
+
     try:
         if x.strides[0] == x.itemsize:  # split channel memory layout
             divide_proc = getattr(soxr_ext, f'csoxr_split_ch_{x.dtype}')
@@ -229,14 +232,11 @@ def resample(x: ArrayLike, in_rate: float, out_rate: float, quality='HQ') -> np.
     if x.ndim == 1:
         y = divide_proc(in_rate, out_rate, x[:, np.newaxis], q)
         return np.squeeze(y, axis=1)
-    elif x.ndim == 2:
-        num_channels = x.shape[1]
-        if num_channels < 1 or _CH_LIMIT < num_channels:
-            raise ValueError(_CH_EXEED_ERR_STR.format(num_channels))
+    num_channels = x.shape[1]
+    if num_channels < 1 or _CH_LIMIT < num_channels:
+        raise ValueError(_CH_EXEED_ERR_STR.format(num_channels))
 
-        return divide_proc(in_rate, out_rate, x, q)
-    else:
-        raise ValueError('Input must be 1-D or 2-D array')
+    return divide_proc(in_rate, out_rate, x, q)
 
 
 def _resample_oneshot(x: np.ndarray, in_rate: float, out_rate: float, quality='HQ') -> np.ndarray:
