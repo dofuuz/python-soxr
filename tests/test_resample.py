@@ -311,3 +311,19 @@ def test_vr_bad_ratio(in_rate, out_rate, slew_len):
     rs = soxr.ResampleStream(4, 1, 1, vr=True)
     with pytest.raises(ValueError):
         rs.set_io_ratio(in_rate, out_rate, slew_len)
+
+
+@pytest.mark.parametrize('in_rate, out_rate, initial, updated', [
+    (44100, 48000, np.float32, np.float64),
+    (48000, 44100, np.float64, np.float32),
+])
+@pytest.mark.filterwarnings('error:I/O ratio exceeds')
+def test_vr_equal_ratio_no_warning(in_rate, out_rate, initial, updated):
+    rs = soxr.ResampleStream(initial(in_rate), initial(out_rate), 1, vr=True)
+    rs.set_io_ratio(updated(in_rate), updated(out_rate))
+
+
+def test_vr_ratio_just_over_limit_warns():
+    rs = soxr.ResampleStream(np.float64(44099.9999), np.float64(48000), 1, vr=True)
+    with pytest.warns(UserWarning, match='I/O ratio exceeds'):
+        rs.set_io_ratio(np.float32(44100), np.float32(48000))
