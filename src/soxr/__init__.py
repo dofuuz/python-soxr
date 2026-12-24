@@ -98,7 +98,7 @@ class ResampleStream:
         q = _quality_to_enum(quality)
 
         self._csoxr = soxr_ext.CSoxr(in_rate, out_rate, num_channels, stype, q, vr)
-        self._max_io_ratio = in_rate / out_rate
+        self._max_io_ratio = float(in_rate) / float(out_rate)
         self._process = getattr(self._csoxr, f'process_{self._type}')
 
     def resample_chunk(self, x: np.ndarray, last=False) -> np.ndarray:
@@ -186,7 +186,7 @@ class ResampleStream:
         """
         self._csoxr.set_io_ratio(in_rate, out_rate, slew_len)
 
-        if self._max_io_ratio < in_rate / out_rate:
+        if self._max_io_ratio < float(in_rate) / float(out_rate):
             warnings.warn('I/O ratio exceeds the one given at constructor. Output will be aliased.')
 
 
